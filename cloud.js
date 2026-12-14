@@ -167,7 +167,7 @@ function renderCloudSec() {
   if (!cloudOn()) {
     el.innerHTML = `<div class="sec"><h4>Cloud account</h4>
       <p class="note-small" style="margin:0 0 12px">Type your username to open your saves on any device. A new username creates a new account. Use something long that only you would guess — anyone who types it can open the account.</p>
-      <label class="field"><span>Username</span><input id="cl-user" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="itz_etk12&@3"></label>
+      <label class="field"><span>Username</span><input id="cl-user" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="username#82*21"></label>
       <button class="btn prime full" data-act="cloud-in">☁ Sign in / Create account</button></div>`;
     const i = $('#cl-user'); if (i) i.onkeydown = e => { if (e.key === 'Enter') A['cloud-in'](); };
     return;
