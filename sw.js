@@ -1,4 +1,4 @@
-const CACHE = 'rlnex-v1.3.0';
+const CACHE = 'rlnex-v1.4.0';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'cloud.js', 'cloud-config.js', 'logo.svg', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(async c => {

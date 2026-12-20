@@ -51,7 +51,11 @@ const I = {
   speed: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   queue: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M17 14l4 3-4 3z" fill="currentColor"/>',
-  sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>'
+  sort: '<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+  discord: '<path d="M8 9.5c2.7-1 5.3-1 8 0M7.5 15.5c3 1.2 6 1.2 9 0M8.5 7L7 5.5A14 14 0 0 0 3.5 7C2 11 2 15 3 18.5c1.5 1 3 1.7 4.5 2l1-2M15.5 7L17 5.5A14 14 0 0 1 20.5 7C22 11 22 15 21 18.5c-1.5 1-3 1.7-4.5 2l-1-2"/>'
 };
 const ic = (n, s = 22) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[n]}</svg>`;
 
@@ -97,7 +101,7 @@ const KEY = 'rlnex.v1';
 const defaults = () => ({
   tab: 'home', theme: 'dark',
   profile: { name: '', avatar: null, accent: '#7c5cff' },
-  songs: [], playlists: [], vol: 0.85, shuffle: false, repeat: 'all', speed: 1,
+  songs: [], playlists: [], vol: 0.85, boost: 1, shuffle: false, repeat: 'all', speed: 1,
   bg: { mode: 'file', fileId: null, blur: 14, dim: 48, glass: 16, auto: true, motion: true },
   notes: [], games: [], clipLists: [],
   vault: { pin: false, salt: null, check: null, items: [] }
@@ -106,6 +110,17 @@ let S;
 try { S = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { S = defaults(); }
 S.bg = Object.assign(defaults().bg, S.bg || {});
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Storage is full'); } if (typeof cloudChanged === 'function') cloudChanged(); };
+/* ---------- app info (edit this block to update the About page) ---------- */
+const APP = {
+  name: 'RLNEX', version: '1.2.0', updated: '2026-12-19',
+  dev: 'etk_lohn23', discord: 'etk_lohn23',
+  platforms: 'Web • PC • Android',
+  notes: [
+    ['1.2.0', '2026-12-19', ['About & credits page (version, last update, developer + Discord)', 'Sound booster — push the volume up to 300%', 'Close music — fully stop and dismiss the player, not just pause', 'Pick ANY color for the app (color wheel + hex code), plus a custom glow color', 'Check for updates button']],
+    ['1.1.0', null, ['Photo background (BG) with blur, dim, glass and auto colors', 'Home dashboard, queue, sleep timer, speed, sorting', 'Cloud accounts — open your saves on any device with your username']],
+    ['1.0.0', null, ['Music player with animated waveform', 'Creative notes, game cards with memory photos, replay clip lists', 'Profile with encrypted account vault, dark / light mode']]
+  ]
+};
 const ACCENTS = ['#7c5cff', '#00b8ff', '#00e0a0', '#ffb020', '#ff4f7b', '#ff6a3d', '#b04fff'];
 const GRADS = [
   'linear-gradient(135deg,#7c5cff,#4f7cff)', 'linear-gradient(135deg,#ff4f7b,#ff8a4f)', 'linear-gradient(135deg,#00c9a7,#0a84ff)',
@@ -119,7 +134,7 @@ function applyTheme() {
   const t = S.theme === 'system' ? sys : S.theme;
   const root = document.documentElement;
   root.dataset.theme = t;
-  let a = S.profile.accent || '#7c5cff', a2 = '#00e0c6';
+  let a = S.profile.accent || '#7c5cff', a2 = S.profile.accent2 || '#00e0c6';
   if (BG.url && S.bg.auto && BG.palette) { a = BG.palette.a; a2 = BG.palette.b; }
   root.style.setProperty('--accent', a);
   root.style.setProperty('--accent2', a2);
@@ -222,6 +237,29 @@ audio.preload = 'auto';
 audio.volume = S.vol;
 const P = { view: 'all', order: [], idx: -1, cur: null, wavePeaks: null };
 
+/* ---------- v1.2 sound booster ----------
+   Web Audio gain + limiter. The graph is only built the first time the booster is used,
+   so with boost at 100% the player behaves exactly like before. */
+const BOOST = { ctx: null, gain: null, comp: null };
+function ensureBoost() {
+  const b = Math.min(3, Math.max(1, +S.boost || 1));
+  if (b <= 1 && !BOOST.ctx) return;
+  try {
+    if (!BOOST.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(), src = ctx.createMediaElementSource(audio), gain = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+      comp.knee.value = 8; comp.attack.value = 0.003; comp.release.value = 0.2;
+      src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
+      Object.assign(BOOST, { ctx, gain, comp });
+    }
+    BOOST.gain.gain.value = b;
+    BOOST.comp.threshold.value = b > 1 ? -10 : 0;   // limiter only works while boosting
+    BOOST.comp.ratio.value = b > 1 ? 12 : 1;
+    if (BOOST.ctx.state === 'suspended') BOOST.ctx.resume();
+  } catch (e) { console.warn('booster', e); }
+}
+document.addEventListener('visibilitychange', () => { if (BOOST.ctx && !audio.paused && BOOST.ctx.state !== 'running') BOOST.ctx.resume().catch(() => { }); });
+
 const songById = id => S.songs.find(s => s.id === id);
 const listIds = v => v === 'all' ? S.songs.map(s => s.id)
   : v === 'fav' ? S.songs.filter(s => s.fav).map(s => s.id)
@@ -251,6 +289,7 @@ async function playSong(id, fromList = true) {
   if (!u) { toast('Audio file missing — replace it'); return; }
   audio.src = u;
   audio.playbackRate = S.speed || 1;
+  ensureBoost();
   try { await audio.play(); } catch (e) { console.warn(e); }
   updateAll(true);
   loadPeaks(s);
@@ -271,10 +310,11 @@ function prev() {
 }
 function toggle() {
   if (!P.cur) { const ids = listIds(P.view); if (ids.length) playSong(ids[0]); return; }
+  if (audio.paused) ensureBoost();
   audio.paused ? audio.play() : audio.pause();
 }
 audio.addEventListener('ended', () => { if (P.sleepEnd) { P.sleepEnd = false; syncPills(); toast('Good night 🌙'); return; } next(true); });
-audio.addEventListener('play', () => { document.body.classList.remove('paused'); updateAll(); });
+audio.addEventListener('play', () => { document.body.classList.remove('paused'); ensureBoost(); updateAll(); });
 audio.addEventListener('pause', () => { document.body.classList.add('paused'); updateAll(); });
 audio.addEventListener('error', () => { if (P.cur) { toast('Could not play that file'); } });
 document.body.classList.add('paused');
@@ -286,9 +326,26 @@ function setMedia(s) {
   };
   s.coverId ? fileUrl(s.coverId).then(set) : set(null);
   const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch { } };
-  h('play', () => audio.play()); h('pause', () => audio.pause());
+  h('play', () => audio.play()); h('pause', () => audio.pause()); h('stop', () => closePlayer());
   h('nexttrack', () => next()); h('previoustrack', prev);
   h('seekto', d => { audio.currentTime = d.seekTime; });
+}
+
+/* v1.2 — fully close the music player (stop + dismiss), not just pause */
+function closePlayer() {
+  clearTimeout(P.sleepT); clearInterval(P.sleepI); P.sleepAt = 0; P.sleepEnd = false;
+  const had = P.cur;
+  P.cur = null; P.order = []; P.idx = -1; P.wavePeaks = null;
+  try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch { }
+  audio.volume = S.vol;
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch { } }
+  const sh = $('#sheet'); sh.dataset.sid = ''; sh.innerHTML = '';
+  document.body.classList.add('paused');
+  updateAll();
+  $$('.song').forEach(r => r.classList.remove('playing'));
+  if (S.tab === 'home') quiet(renderHome);
+  syncPills();
+  if (had) toast('Music closed');
 }
 
 /* waveform */
@@ -354,7 +411,7 @@ function updateAll(full) {
   mini.classList.add('on');
   mini.innerHTML = `<div class="mini" data-act="open-np">${coverHTML(s)}<div class="meta"><b>${esc(s.title)}</b><span>${esc(s.artist || 'Unknown artist')}</span></div>
     <button class="hb ${s.fav ? 'on' : ''}" data-act="fav" data-id="${s.id}">${ic('heart', 20)}</button>
-    <button class="pp" data-act="toggle">${ic(audio.paused ? 'play' : 'pause', 20)}</button><div class="bar"></div></div>`;
+    <button class="pp" data-act="toggle">${ic(audio.paused ? 'play' : 'pause', 20)}</button><button class="hb xb" data-act="close-player" aria-label="Close music">${ic('close', 18)}</button><div class="bar"></div></div>`;
   hydrate(mini);
   renderSheet();
   $$('.song').forEach(r => r.classList.toggle('playing', r.dataset.id === P.cur));
@@ -375,7 +432,7 @@ function renderSheet() {
         <button class="play" data-act="toggle">${ic(audio.paused ? 'play' : 'pause', 30)}</button><button class="skip" data-act="next">${ic('next', 28)}</button>
         <button data-act="repeat" class="${S.repeat !== 'off' ? 'on' : ''}">${ic(S.repeat === 'one' ? 'repeat1' : 'repeat')}</button></div>
       <div class="vol">${ic(S.vol === 0 ? 'mute' : 'vol', 20)}<input id="vol" type="range" min="0" max="1" step="0.01" value="${S.vol}" style="--v:${S.vol * 100}%"></div>
-      <div class="pills"><button class="pill" data-act="speed">${ic('speed', 16)}<span id="p-speed"></span></button><button class="pill" data-act="sleep">${ic('moon', 16)}<span id="p-sleep"></span></button><button class="pill" data-act="queue">${ic('queue', 16)}Up next</button></div>
+      <div class="pills"><button class="pill" data-act="speed">${ic('speed', 16)}<span id="p-speed"></span></button><button class="pill" data-act="sleep">${ic('moon', 16)}<span id="p-sleep"></span></button><button class="pill" data-act="queue">${ic('queue', 16)}Up next</button><button class="pill" data-act="boost">${ic('bolt', 16)}<span id="p-boost"></span></button><button class="pill" data-act="close-player">${ic('close', 16)}Close</button></div>
     </div>`;
     hydrate(sh); bindWave(); bindVol();
   } else {
@@ -767,13 +824,36 @@ async function enc(text) { const iv = crypto.getRandomValues(new Uint8Array(12))
 async function dec(str) { const a = unb64(str); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: a.slice(0, 12) }, vaultKey, a.slice(12))); }
 const vaultLocked = () => S.vault.pin && !vaultKey;
 
+/* ---------- v1.2 any-color picker ---------- */
+const hex6 = c => { c = String(c || '').trim(); if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase(); const m = c.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i); return m ? ('#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3]).toLowerCase() : '#7c5cff'; };
+const normHex = v => { v = String(v || '').trim().replace(/^#?/, '#'); return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? hex6(v) : null; };
+let colorSaveT;
+function bindColors() {
+  const set = (key, v, final) => {
+    S.profile[key] = v; S.bg.auto = false; applyTheme();
+    clearTimeout(colorSaveT);
+    if (final) { save(); setTimeout(renderProfile, 0); } else colorSaveT = setTimeout(save, 400);
+  };
+  const wire = (key, pickers, hexId) => {
+    const hx = $('#' + hexId);
+    pickers.forEach(id => { const el = $('#' + id); if (!el) return;
+      el.oninput = () => { if (hx) hx.value = el.value; pickers.forEach(o => { const x = $('#' + o); if (x && x !== el) x.value = el.value; }); set(key, el.value, false); };
+      el.onchange = () => set(key, el.value, true); });
+    if (hx) hx.onchange = () => { const v = normHex(hx.value); if (!v) { toast('Use a color code like #ff3366'); hx.value = hex6(S.profile[key]); return; } set(key, v, true); };
+  };
+  wire('accent', ['cpick', 'cpick-b'], 'hex');
+  wire('accent2', ['cpick2'], 'hex2');
+}
+
 function renderProfile() {
   const p = S.profile, V = S.vault;
   $('#views').innerHTML = `<section class="view"><div class="head"><div><small>Make it yours</small><h2>Your <span class="grad">Profile</span></h2></div></div>
   <div class="pcard"><div class="avatar" data-act="avatar" ${p.avatar ? `data-fid="${p.avatar}"` : ''}><span>${esc((p.name || 'G')[0].toUpperCase())}</span></div>
     <div style="flex:1;min-width:0"><input id="pname" placeholder="Your gamer name" value="${esc(p.name)}" maxlength="24"><small>Tap the picture to change it • stored only on this device</small></div></div>
   <div class="sec"><h4>Appearance</h4><div class="seg" style="margin-bottom:16px">${['dark', 'light', 'system'].map(t => `<button data-act="theme" data-id="${t}" class="${S.theme === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
-    <div class="swatches">${ACCENTS.map(a => `<button class="sw ${p.accent === a && !(BG.palette && S.bg.auto) ? 'on' : ''}" data-act="accent" data-id="${a}" style="background:${a}"></button>`).join('')}</div></div>
+    <div class="swatches">${ACCENTS.map(a => `<button class="sw ${p.accent === a && !(BG.palette && S.bg.auto) ? 'on' : ''}" data-act="accent" data-id="${a}" style="background:${a}"></button>`).join('')}<label class="sw rainbow ${!ACCENTS.includes(p.accent) && !(BG.palette && S.bg.auto) ? 'on' : ''}" title="Pick any color" ${!ACCENTS.includes(p.accent) ? `style="background:${p.accent}"` : ''}><input type="color" id="cpick" value="${hex6(p.accent)}" aria-label="Pick any color"></label></div>
+    <div class="colrow"><label class="cdot"><input type="color" id="cpick-b" value="${hex6(p.accent)}"></label><div class="cmeta"><b>Main color</b><span>Any color — tap the dot or type a hex code</span></div><input class="hexin" id="hex" value="${hex6(p.accent)}" maxlength="7" spellcheck="false" autocapitalize="off" aria-label="Main color hex code"></div>
+    <div class="colrow"><label class="cdot"><input type="color" id="cpick2" value="${hex6(p.accent2 || '#00e0c6')}"></label><div class="cmeta"><b>Glow color</b><span>The second color in gradients</span></div><input class="hexin" id="hex2" value="${hex6(p.accent2 || '#00e0c6')}" maxlength="7" spellcheck="false" autocapitalize="off" aria-label="Glow color hex code"><button class="mini-btn" data-act="color-reset" title="Reset colors">${ic('refresh', 18)}</button></div></div>
   <div id="cloudsec"></div>
   <div class="sec"><h4>Background</h4>
     <div class="bgprev" style="${BG.url ? `background-image:url('${BG.url}')` : ''}">${BG.url ? '' : 'No photo'}</div>
@@ -791,9 +871,10 @@ function renderProfile() {
       <button class="btn full" data-act="v-add">${ic('plus', 18)} Add account info</button>`}
     <p class="note-small">${V.pin ? '🔒 Passwords are encrypted with your PIN (AES-256).' : '⚠️ Without a PIN, passwords are stored as plain text on this device. Set a PIN to encrypt them.'}</p>
     <div class="row2" style="margin-top:10px"><button class="btn" data-act="v-pin">${ic('lock', 18)} ${V.pin ? 'Remove PIN' : 'Set vault PIN'}</button></div></div>
-  <div class="sec" style="text-align:center"><img src="logo.svg" width="64" height="64" style="border-radius:18px"><p class="note-small">RLNEX v1.1 • made for gamers</p></div></section>`;
+  <div class="sec" style="text-align:center"><img src="logo.svg" width="64" height="64" style="border-radius:18px"><p class="note-small">RLNEX v${APP.version} • made for gamers</p><button class="btn full" data-act="about" style="margin-top:6px">${ic('info', 18)} About, credits &amp; what's new</button></div></section>`;
   hydrate($('#views'));
   bindBgControls();
+  bindColors();
   if (typeof renderCloudSec === 'function') renderCloudSec();
   const pn = $('#pname'); pn.oninput = () => { p.name = pn.value; save(); const a = $('.avatar span'); if (a) a.textContent = (p.name || 'G')[0].toUpperCase(); };
 }
@@ -889,6 +970,7 @@ const A = {
   'new-list': () => newList(), 'clip-view': el => { clipView = el.dataset.id; renderClips(); }, 'add-clips': () => addClips(), 'open-clip': el => openClip(el.dataset.id), 'list-menu': () => listMenu(),
   avatar: async () => { const [f] = await pick('image/*'); if (!f) return; await dropFile(S.profile.avatar); S.profile.avatar = await storeFile(await shrink(f, 512)); save(); renderProfile(); },
   theme: el => { S.theme = el.dataset.id; save(); applyTheme(); renderProfile(); },
+  'color-reset': () => { S.profile.accent = '#7c5cff'; delete S.profile.accent2; save(); applyTheme(); renderProfile(); toast('Colors reset'); },
   accent: el => { S.profile.accent = el.dataset.id; S.bg.auto = false; save(); applyTheme(); renderProfile(); },
   unlock: () => pinPrompt('Unlock vault', async pin => { try { const k = await deriveKey(pin, unb64(S.vault.salt)); vaultKey = k; await dec(S.vault.check); renderProfile(); } catch { vaultKey = null; toast('Wrong PIN'); return false; } }),
   'v-add': () => vaultEdit(), 'v-edit': el => vaultEdit(el.dataset.id),
@@ -1010,6 +1092,7 @@ function syncPills() {
   const a = $('#p-speed'); if (a) a.textContent = (S.speed || 1) + 'x';
   const b = $('#p-sleep'); if (b) b.textContent = P.sleepEnd ? 'End of song' : P.sleepAt ? Math.max(1, Math.ceil((P.sleepAt - Date.now()) / 60000)) + ' min' : 'Sleep';
   const c = $('#p-sleep')?.closest('.pill'); if (c) c.classList.toggle('lit', !!(P.sleepEnd || P.sleepAt));
+  const bo = $('#p-boost'); if (bo) { const on = (+S.boost || 1) > 1; bo.textContent = on ? Math.round(S.boost * 100) + '%' : 'Boost'; bo.closest('.pill').classList.toggle('lit', on); }
 }
 function setSleep(kind) {
   clearTimeout(P.sleepT); clearInterval(P.sleepI); P.sleepAt = 0; P.sleepEnd = false;
@@ -1021,6 +1104,25 @@ function setSleep(kind) {
 function fadeStop() {
   clearInterval(P.sleepI); P.sleepAt = 0; let k = 0;
   const f = setInterval(() => { k++; audio.volume = Math.max(0, S.vol * (1 - k / 20)); if (k >= 20) { clearInterval(f); audio.pause(); audio.volume = S.vol; syncPills(); } }, 150);
+}
+function boostMenu() {
+  const val = () => Math.round((+S.boost || 1) * 100);
+  const m = modal(`<h3>Sound booster<button data-act="close">${ic('close')}</button></h3>
+    <p class="note-small" style="margin-top:0">Need it louder than the normal maximum? Boost your music up to 3×. Your volume slider still works on top of this, and a limiter helps stop crackling.</p>
+    <div class="boostval"><b id="bv">${val()}%</b><span id="bl"></span></div>
+    <label class="slide"><span>Boost</span><input type="range" id="bs" min="100" max="300" step="5" value="${val()}"></label>
+    <div class="seg" style="margin-top:16px">${[100, 150, 200, 250, 300].map(n => `<button data-b="${n}">${n}%</button>`).join('')}</div>
+    <p class="note-small">⚠️ Above 200% some songs can sound harsh or distorted, and it can be hard on speakers and ears. Start low.</p>
+    <div class="mfoot"><button class="btn" data-b="100">Reset to normal</button><button class="btn prime" data-act="close">Done</button></div>`);
+  const sl = $('#bs', m.el), show = () => {
+    const v = +sl.value; $('#bv', m.el).textContent = v + '%';
+    $('#bl', m.el).textContent = v <= 100 ? 'Normal' : v <= 150 ? 'Louder' : v <= 200 ? 'Loud' : 'Max — careful!';
+    $$('.seg button', m.el).forEach(b => b.classList.toggle('on', +b.dataset.b === v));
+  };
+  const apply = v => { S.boost = v / 100; ensureBoost(); save(); syncPills(); show(); };
+  show();
+  sl.addEventListener('input', () => apply(+sl.value));
+  m.el.addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; sl.value = b.dataset.b; apply(+b.dataset.b); });
 }
 function sleepMenu() {
   const m = modal(`<h3>Sleep timer<button data-act="close">${ic('close')}</button></h3><div class="menu">
@@ -1057,6 +1159,43 @@ function sortMenu() {
 function setVol(v) {
   S.vol = clamp(v, 0, 1); audio.volume = S.vol; save();
   const el = $('#vol'); if (el) { el.value = S.vol; el.style.setProperty('--v', S.vol * 100 + '%'); }
+}
+
+/* ---------- v1.2 ABOUT / CREDITS ---------- */
+const prettyDate = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+async function copyText(t, ok) { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast('Copy failed — long-press to copy it'); } }
+async function refreshApp() {
+  toast('Checking for updates…');
+  try {
+    const rs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+    for (const r of rs) { try { await r.update(); } catch { } }
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch { }
+  location.reload();
+}
+function aboutMenu() {
+  const m = modal(`<h3>About<button data-act="close">${ic('close')}</button></h3>
+    <div class="abouthead"><img src="logo.svg" width="76" height="76" alt=""><div><b>${APP.name}</b><span>The all-in-one hub for gamers</span><div class="achips"><i>v${APP.version}</i><i>Updated ${esc(prettyDate(APP.updated))}</i></div></div></div>
+    <div class="ainfo">
+      <div><small>Version</small><b>${APP.version}</b></div>
+      <div><small>Last updated</small><b>${esc(prettyDate(APP.updated))}</b></div>
+      <div><small>Works on</small><b>${esc(APP.platforms)}</b></div>
+      <div><small>Your data</small><b>On your device${(window.RLNEX_CLOUD || {}).url ? ' + cloud' : ''}</b></div>
+    </div>
+    <div class="devcard"><div class="dav">${esc(APP.dev[0].toUpperCase())}</div><div style="flex:1;min-width:0"><small>Owner &amp; developer</small><b>${esc(APP.dev)}</b><span>${ic('discord', 14)} Discord: <u>${esc(APP.discord)}</u></span></div><button class="mini-btn" data-a="copy-dc" aria-label="Copy Discord username">${ic('copy', 18)}</button></div>
+    <p class="note-small" style="margin:8px 2px 14px">Found a bug, need help, or have an idea for RLNEX? Message <b>${esc(APP.discord)}</b> on Discord. Tap “Copy app info” and paste it in your message so the dev can see your version.</p>
+    <h4 class="ah">What's new</h4>
+    ${APP.notes.map(([v, d, items], i) => `<details class="rel" ${i === 0 ? 'open' : ''}><summary><b>v${v}</b>${d ? `<small>${esc(prettyDate(d))}</small>` : ''}</summary><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}
+    <h4 class="ah">Credits</h4>
+    <p class="note-small" style="margin-top:0">Designed &amp; built by <b>${esc(APP.dev)}</b> for gamers and friends. Optional cloud accounts run on Supabase. Everything you save stays yours.</p>
+    <div class="row2" style="margin-top:12px"><button class="btn" data-a="copy-dc">${ic('discord', 18)} Copy Discord</button><button class="btn" data-a="copy-info">${ic('copy', 18)} Copy app info</button><button class="btn" data-a="update">${ic('refresh', 18)} Check for updates</button></div>
+    <p class="note-small">Update check reloads the app with the newest files. Your songs, notes and saves are not touched.</p>`);
+  m.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'copy-dc') copyText(APP.discord, 'Discord username copied');
+    if (b.dataset.a === 'copy-info') copyText(`${APP.name} v${APP.version} (updated ${APP.updated}) • ${navigator.userAgent}`, 'App info copied');
+    if (b.dataset.a === 'update') refreshApp();
+  });
 }
 
 /* ---------- HOME ---------- */
@@ -1103,6 +1242,9 @@ function renderHome() {
 
 /* ---------- new actions ---------- */
 Object.assign(A, {
+  boost: () => boostMenu(),
+  'close-player': () => closePlayer(),
+  about: () => aboutMenu(),
   speed: () => { const i = SPEEDS.indexOf(S.speed || 1); S.speed = SPEEDS[(i + 1) % SPEEDS.length]; audio.playbackRate = S.speed; save(); syncPills(); toast('Speed ' + S.speed + 'x'); },
   sleep: () => sleepMenu(), queue: () => queueMenu(), sort: () => sortMenu(),
   quick: el => {
