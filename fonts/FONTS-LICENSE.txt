@@ -1,0 +1,4 @@
+The fonts in this folder (Orbitron, Audiowide, Russo One, Rajdhani, Bebas Neue, Righteous,
+Space Grotesk, Playfair Display, Pacifico, Caveat, Permanent Marker, Press Start 2P, Monoton)
+are open-source and licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
+They were packaged by the Fontsource project (https://fontsource.org).

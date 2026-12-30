@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#07060d">
+  <title>RLNEX</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RLNEX">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="RLNEX - the all-in-one hub for gamers: music, notes, game cards and replay clips.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="bg"><div class="bg-par"><div class="bg-img"></div></div><div class="bg-shade"></div><div class="bg-grain"></div></div>
+  <div class="aurora"><i></i><i></i><i></i></div>
+
+  <div id="splash">
+    <img src="logo.svg" alt="RLNEX">
+    <h1>RLNEX</h1>
+    <p>your gaming hub</p>
+  </div>
+
+  <div id="app">
+    <main id="views"></main>
+    <div id="mini"></div>
+    <nav id="nav"></nav>
+  </div>
+
+  <div id="sheet"></div>
+  <div id="modals"></div>
+  <div id="toast"></div>
+
+  <script src="cloud-config.js"></script>
+  <script src="app.js"></script>
+  <script src="cloud.js"></script>
+</body>
+</html>
